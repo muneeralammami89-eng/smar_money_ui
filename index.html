@@ -1,0 +1,1670 @@
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>بوت تتبع الأموال الذكية | Smart Money Tracker</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: {
+              950: '#070b12',
+              900: '#0d1420',
+              800: '#151f30',
+              700: '#1f2d44'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #070b12;
+      color: #f1f5f9;
+      font-family: "Tajawal", "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .pulse-dot {
+      animation: pulseRing 1.8s ease-in-out infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.2); }
+    }
+    .tab-safe-bottom {
+      padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-surface-950 text-slate-100">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-surface-900/95 backdrop-blur border-b border-slate-800/80">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
+          <i data-lucide="radar" class="w-5 h-5 text-sky-400"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-white truncate">متتبع السمارت مني</h1>
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+            <span id="statusText">تحديث تلقائي كل 60 ث</span>
+            <span class="text-slate-600">•</span>
+            <span id="headerChainLabel" class="text-sky-400 font-medium">Ethereum</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="toggleSimBtn" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition flex items-center gap-1.5">
+          <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+          <span id="toggleSimLabel">إيقاف</span>
+        </button>
+        <button id="simulateNowBtn" type="button" title="توليد حركة تجريبية الآن"
+          class="p-2 rounded-lg border border-slate-700 bg-surface-800 text-slate-200 hover:bg-surface-700 transition">
+          <i data-lucide="zap" class="w-4 h-4 text-amber-400"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 pb-24">
+    <!-- Live DexScreener Bar -->
+    <div class="mb-4 rounded-xl bg-sky-500/10 border border-sky-500/25 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-sky-100">
+      <div class="flex items-start gap-2 min-w-0">
+        <i data-lucide="radio" class="w-4 h-4 text-sky-400 shrink-0 mt-0.5"></i>
+        <p id="liveStatusText" class="leading-relaxed">
+          يتحدث البث تلقائياً من DexScreener عند فتح الصفحة وكل 60 ثانية لعرض عملات حقيقية بعناوين عقودها وأعمارها الفعلية. يمكنك أيضاً الضغط على زر التحديث اليدوي في أي وقت.
+        </p>
+      </div>
+      <button id="fetchDexBtn" type="button"
+        class="shrink-0 px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5">
+        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+        <span id="fetchDexLabel">جلب مباشر من DexScreener</span>
+      </button>
+    </div>
+
+    <!-- KPI Row -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+      <div class="rounded-xl bg-surface-900 border border-slate-800 p-3">
+        <div class="text-[11px] text-slate-400 mb-1">المحافظ النشطة</div>
+        <div id="kpiWallets" class="text-lg font-bold text-white">0</div>
+      </div>
+      <div class="rounded-xl bg-surface-900 border border-slate-800 p-3">
+        <div class="text-[11px] text-slate-400 mb-1">إجمالي التنبيهات</div>
+        <div id="kpiAlerts" class="text-lg font-bold text-sky-400">0</div>
+      </div>
+      <div class="rounded-xl bg-surface-900 border border-slate-800 p-3">
+        <div class="text-[11px] text-slate-400 mb-1">الحجم المرصود</div>
+        <div id="kpiVolume" class="text-lg font-bold text-emerald-400" dir="ltr">0 ETH</div>
+      </div>
+      <div class="rounded-xl bg-surface-900 border border-slate-800 p-3">
+        <div class="text-[11px] text-slate-400 mb-1">الحد الأدنى</div>
+        <div id="kpiThreshold" class="text-lg font-bold text-amber-400" dir="ltr">1.00 ETH</div>
+      </div>
+    </section>
+
+    <!-- View: Feed -->
+    <section id="view-feed" class="space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2"></i>
+          <input id="searchInput" type="text" placeholder="ابحث بالعملة (WIF, JUP, LINK, PEPE) أو المحفظة..."
+            class="w-full bg-surface-900 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500/60" />
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button type="button" data-filter="ALL" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-sky-500 text-slate-950">الكل</button>
+          <button type="button" data-filter="DEX" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300">تفاعل DEX</button>
+          <button type="button" data-filter="IN" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300">داخل (IN)</button>
+          <button type="button" data-filter="OUT" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300">خارج (OUT)</button>
+          <button type="button" data-filter="SOL" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300">سولانا (SOL)</button>
+          <button type="button" data-filter="RAY" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300">Raydium / LaunchLab</button>
+          <button type="button" id="ageFilterPill" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300 transition">عمر ≤ 1 س</button>
+        </div>
+      </div>
+
+      <div id="feedList" class="space-y-2.5"></div>
+      <div id="feedEmpty" class="hidden rounded-2xl bg-surface-900 border border-slate-800 p-8 text-center">
+        <i data-lucide="inbox" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
+        <p class="text-sm text-slate-400">لا توجد عملات حقيقية مطابقة للفلاتر الحالية. اضغط «جلب مباشر من DexScreener» أعلاه لجلب عملات جديدة بعناوينها الحقيقية.</p>
+      </div>
+    </section>
+
+    <!-- View: Wallets -->
+    <section id="view-wallets" class="hidden space-y-4">
+      <form id="addWalletForm" class="rounded-2xl bg-surface-900 border border-slate-800 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-sky-400"></i>
+          <span>إضافة محفظة للمراقبة</span>
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="walletLabelInput" type="text" required placeholder="اسم المحفظة (مثال: حوت ARB)"
+            class="bg-surface-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+          <input id="walletAddressInput" type="text" required placeholder="0x... (EVM) أو عنوان Solana" dir="ltr"
+            class="bg-surface-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 font-mono text-left focus:outline-none focus:border-sky-500" />
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <p id="walletFormError" class="text-xs text-rose-400 hidden"></p>
+          <button type="submit"
+            class="mr-auto px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs sm:text-sm font-bold transition">
+            إضافة المحفظة
+          </button>
+        </div>
+      </form>
+
+      <div id="walletsList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- View: Analytics -->
+    <section id="view-analytics" class="hidden space-y-4">
+      <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white">توزيع السيولة حسب نوع الحركة (ETH)</h2>
+          <span class="text-[11px] text-slate-400">محدّث تلقائياً</span>
+        </div>
+        <div class="relative h-64">
+          <canvas id="flowChart"></canvas>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white">أكثر العملات تداولاً</h2>
+          <span class="text-[11px] text-slate-400">اضغط لفلترة المباشر</span>
+        </div>
+        <div id="topTokensBreakdown" class="space-y-2"></div>
+      </div>
+
+      <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4">
+        <h2 class="text-sm font-bold text-white mb-3">أنشط المحافظ المرصودة</h2>
+        <div id="topWalletsBreakdown" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- View: Settings -->
+    <section id="view-settings" class="hidden space-y-4">
+      <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4 space-y-4">
+        <h2 class="text-sm font-bold text-white">إعدادات المراقبة والتنبيهات</h2>
+
+        <div>
+          <label for="chainSelect" class="block text-xs text-slate-300 mb-1.5">الشبكة (Chain)</label>
+          <select id="chainSelect"
+            class="w-full bg-surface-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+            <option value="Ethereum">Ethereum Mainnet (Chain ID: 1)</option>
+            <option value="Arbitrum">Arbitrum One (Chain ID: 42161)</option>
+            <option value="Base">Base Mainnet (Chain ID: 8453)</option>
+            <option value="Solana">Solana Mainnet (SOL)</option>
+          </select>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <label for="thresholdRange" class="text-slate-300">الحد الأدنى للتنبيه (ETH)</label>
+            <span id="thresholdReadout" class="font-bold text-amber-400">1.00 ETH</span>
+          </div>
+          <input id="thresholdRange" type="range" min="0.1" max="50" step="0.1" value="1"
+            class="w-full accent-amber-400" />
+          <input id="thresholdInput" type="number" min="0.1" max="500" step="0.1" value="1"
+            class="w-full bg-surface-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <label class="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+          <div>
+            <div class="text-xs sm:text-sm font-medium text-white">تنبيه فوري لتفاعلات DEX</div>
+            <div class="text-[11px] text-slate-400">رصد صفقات Uniswap وJupiter حتى لو أقل من الحد الأدنى</div>
+          </div>
+          <input id="dexAlwaysToggle" type="checkbox" checked class="w-5 h-5 accent-sky-500 rounded" />
+        </label>
+
+        <div class="pt-3 border-t border-slate-800 space-y-2.5">
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div class="text-xs sm:text-sm font-medium text-white">شرط عمر العملة (اختياري)</div>
+              <div class="text-[11px] text-slate-400">إظهار العملات الجديدة فقط التي لا يتجاوز عمرها المدة المحددة</div>
+            </div>
+            <input id="maxAgeToggle" type="checkbox" class="w-5 h-5 accent-emerald-500 rounded" />
+          </label>
+          <div class="flex items-center justify-between text-xs">
+            <label for="maxAgeMinutesInput" class="text-slate-300">الحد الأقصى لعمر العملة (بالدقائق)</label>
+            <span id="maxAgeReadout" class="font-bold text-emerald-400">60 دقيقة (1 ساعة)</span>
+          </div>
+          <input id="maxAgeMinutesInput" type="number" min="5" max="1440" step="5" value="60"
+            class="w-full bg-surface-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-400" />
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4 space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="send" class="w-4 h-4 text-sky-400"></i>
+            <span>تنبيهات تيليجرام التلقائية</span>
+          </h2>
+          <span id="tgStatusBadge" class="text-[10px] px-2 py-0.5 rounded-full border border-slate-700 bg-surface-800 text-slate-400">غير مفعّل</span>
+        </div>
+
+        <label class="flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <div class="text-xs sm:text-sm font-medium text-white">إرسال الإشارات بعد كل تحديث تلقائي</div>
+            <div class="text-[11px] text-slate-400">يرسل العملات الجديدة المطابقة لفلاترك (بدون تكرار، بحد أقصى 5 إشارات/تحديث)</div>
+          </div>
+          <input id="tgEnabledToggle" type="checkbox" class="w-5 h-5 accent-sky-500 rounded" />
+        </label>
+
+        <div class="space-y-2.5">
+          <div>
+            <label for="tgTokenInput" class="block text-xs text-slate-300 mb-1">Bot Token (من BotFather@)</label>
+            <input id="tgTokenInput" type="password" dir="ltr" placeholder="123456789:ABCdefGHIjklMNO..."
+              class="w-full bg-surface-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white font-mono text-left focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label for="tgChatIdInput" class="block text-xs text-slate-300 mb-1">Chat ID (رقم المحادثة أو القناة)</label>
+            <input id="tgChatIdInput" type="text" dir="ltr" placeholder="-1001234567890 أو 123456789"
+              class="w-full bg-surface-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white font-mono text-left focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button id="tgTestBtn" type="button"
+            class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>إرسال رسالة اختبار</span>
+          </button>
+          <button id="tgClearSentBtn" type="button"
+            class="px-3 py-2 rounded-xl bg-surface-800 border border-slate-700 text-slate-200 text-xs font-semibold hover:bg-surface-700 transition">
+            تصفير سجل الإرسال
+          </button>
+          <span id="tgSentCount" class="text-[11px] text-slate-400 mr-auto">المُرسَل: 0</span>
+        </div>
+
+        <p class="text-[11px] text-amber-300/90 leading-relaxed">
+          ملاحظة أمان: يُحفظ التوكن داخل متصفح هاتفك فقط ولا يُرفع إلى أي خادم وسيط. لا تشارك رابطك أو لقطة شاشة تحتوي على التوكن.
+        </p>
+      </div>
+
+      <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white">تصدير إعدادات البوت</h2>
+        <p class="text-xs text-slate-400 leading-relaxed">
+          انسخ قائمة المحافظ وإعداداتك بصيغة JSON لربطها لاحقاً بملف البوت <span class="font-mono text-sky-300">smart_money_bot.py</span>.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button id="copyConfigBtn" type="button"
+            class="px-4 py-2 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-semibold hover:bg-sky-500/30 transition flex items-center gap-1.5">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>نسخ الإعدادات JSON</span>
+          </button>
+          <button id="resetDemoBtn" type="button"
+            class="px-4 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold hover:bg-rose-500/25 transition flex items-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>إعادة ضبط البيانات</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-surface-900/95 backdrop-blur border-t border-slate-800 tab-safe-bottom">
+    <div class="max-w-4xl mx-auto grid grid-cols-4 px-2 pt-2">
+      <button type="button" data-tab="feed" class="nav-btn flex flex-col items-center gap-1 py-1 text-sky-400">
+        <i data-lucide="activity" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">المباشر</span>
+      </button>
+      <button type="button" data-tab="wallets" class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        <i data-lucide="wallet" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">المحافظ</span>
+      </button>
+      <button type="button" data-tab="analytics" class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">التحليل</span>
+      </button>
+      <button type="button" data-tab="settings" class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        <i data-lucide="settings" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">الإعدادات</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Transaction Detail Modal -->
+  <div id="txModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-surface-900 border border-slate-700 p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white">تفاصيل المعاملة</h3>
+        <button id="closeTxModal" type="button" class="p-1.5 rounded-lg bg-surface-800 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="txModalBody" class="space-y-2.5 text-xs sm:text-sm"></div>
+      <div class="flex gap-2 flex-wrap">
+        <button id="copyTokenAddrBtn" type="button"
+          class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>نسخ عنوان العملة (CA)</span>
+        </button>
+        <button id="copyTxHashBtn" type="button"
+          class="flex-1 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>نسخ Hash</span>
+        </button>
+        <button id="closeTxModalBtn" type="button"
+          class="w-full py-2 rounded-xl bg-surface-800 text-slate-200 font-semibold text-xs">
+          إغلاق
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Reset Modal -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-surface-900 border border-slate-700 p-5 space-y-4">
+      <h3 class="text-sm font-bold text-white">تأكيد إعادة الضبط</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">هل تريد حذف جميع الحركات الحالية والعودة إلى الإعدادات الافتراضية التجريبية؟</p>
+      <div class="flex gap-2">
+        <button id="confirmResetYes" type="button" class="flex-1 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold">نعم، إعادة ضبط</button>
+        <button id="confirmResetNo" type="button" class="flex-1 py-2 rounded-xl bg-surface-800 text-slate-200 text-xs font-semibold">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-800 border border-slate-600 text-white text-xs font-medium shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEY = 'smart_money_mobile_state_v1';
+    const DEX_NAMES = ['Uniswap V3 Router', '1inch Aggregation Router', 'Uniswap V2 Router', '0x Exchange Proxy'];
+    const SOLANA_DEX_NAMES = ['Jupiter v6', 'Raydium AMM', 'Pump.fun', 'Orca Whirlpool'];
+    const TOKENS_CATALOG = [
+      { symbol: 'LINK', name: 'Chainlink', launchedAt: '2017-09-01', address: '0x514910771AF9Ca656af840dff83E8264EcF986CA', badge: 'bg-blue-500/15 text-blue-300 border-blue-500/30', perEth: 160 },
+      { symbol: 'PEPE', name: 'Pepe', launchedAt: '2023-04-14', address: '0x6982508145454Ce325dDbE47a25d4ec3d2311933', badge: 'bg-lime-500/15 text-lime-300 border-lime-500/30', perEth: 210000000 },
+      { symbol: 'ARB', name: 'Arbitrum', launchedAt: '2023-03-16', address: '0xB50721BCf8d664c30412Cfbc6cf7a15145234ad1', badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30', perEth: 3200 },
+      { symbol: 'UNI', name: 'Uniswap', launchedAt: '2020-09-16', address: '0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984', badge: 'bg-pink-500/15 text-pink-300 border-pink-500/30', perEth: 280 },
+      { symbol: 'AAVE', name: 'Aave', launchedAt: '2020-09-25', address: '0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9', badge: 'bg-purple-500/15 text-purple-300 border-purple-500/30', perEth: 12 },
+      { symbol: 'WBTC', name: 'Wrapped BTC', launchedAt: '2019-01-30', address: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30', perEth: 0.032 },
+      { symbol: 'PENDLE', name: 'Pendle', launchedAt: '2021-04-28', address: '0x808507121b80c02388fad14726482e061b8da827', badge: 'bg-teal-500/15 text-teal-300 border-teal-500/30', perEth: 580 },
+      { symbol: 'FET', name: 'Fetch.ai', launchedAt: '2020-10-06', address: '0xaea46A60368A7bD060eec7DF8CBa43b7EF41Ad85', badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', perEth: 2100 },
+      { symbol: 'USDC', name: 'USD Coin', launchedAt: '2018-09-26', address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30', perEth: 2800 },
+      { symbol: 'ETH', name: 'Ethereum', launchedAt: '2015-07-30', address: 'Native', badge: 'bg-slate-500/20 text-slate-200 border-slate-500/30', perEth: 1 },
+      { symbol: 'JUP', name: 'Jupiter', launchedAt: '2024-01-31', address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', perSol: 175, chain: 'Solana' },
+      { symbol: 'WIF', name: 'dogwifhat', launchedAt: '2023-11-20', address: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30', perSol: 95, chain: 'Solana' },
+      { symbol: 'BONK', name: 'Bonk', launchedAt: '2022-12-25', address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', badge: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30', perSol: 5800000, chain: 'Solana' },
+      { symbol: 'RAY', name: 'Raydium', launchedAt: '2021-02-21', address: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30', perSol: 42, chain: 'Solana' },
+      { symbol: 'PYTH', name: 'Pyth Network', launchedAt: '2023-11-20', address: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3', badge: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30', perSol: 520, chain: 'Solana' },
+      { symbol: 'JTO', name: 'Jito', launchedAt: '2023-11-28', address: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL', badge: 'bg-lime-500/15 text-lime-300 border-lime-500/30', perSol: 55, chain: 'Solana' },
+      { symbol: 'POPCAT', name: 'Popcat', launchedAt: '2023-12-12', address: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30', perSol: 190, chain: 'Solana' },
+      { symbol: 'SOL', name: 'Solana', launchedAt: '2020-03-16', address: 'So11111111111111111111111111111111111111112', badge: 'bg-emerald-400/15 text-emerald-200 border-emerald-400/30', perSol: 1, chain: 'Solana' }
+    ];
+
+    function formatTokenQty(qty) {
+      if (qty >= 1e6) return (qty / 1e6).toFixed(2) + 'M';
+      if (qty >= 1e3) return Math.round(qty).toLocaleString('en-US');
+      if (qty >= 1) return qty.toFixed(2);
+      return qty.toFixed(4);
+    }
+
+    function getTokenMeta(symbol) {
+      return TOKENS_CATALOG.find((t) => t.symbol === symbol) || TOKENS_CATALOG[TOKENS_CATALOG.length - 1];
+    }
+
+    function getRealAgeMinutes(tokenObj) {
+      if (!tokenObj || !tokenObj.launchedAt) return null;
+      const launchMs = Date.parse(tokenObj.launchedAt + 'T00:00:00Z');
+      if (Number.isNaN(launchMs)) return null;
+      return Math.max(1, Math.floor((Date.now() - launchMs) / 60000));
+    }
+
+    function formatTokenAge(mins) {
+      if (typeof mins !== 'number' || Number.isNaN(mins)) return '—';
+      if (mins < 60) return `${Math.round(mins)} د`;
+      const hrs = mins / 60;
+      if (hrs < 24) return `${hrs >= 10 ? Math.round(hrs) : hrs.toFixed(1)} س`;
+      const days = hrs / 24;
+      if (days < 30) return `${Math.round(days)} ي`;
+      const months = days / 30.4375;
+      if (months < 12) return `${Math.round(months)} ش`;
+      const years = days / 365.25;
+      if (years < 2) return 'سنة+';
+      if (years < 3) return 'سنتان+';
+      return `${Math.floor(years)} سنوات`;
+    }
+
+    function enrichTransaction(tx, idx = 0) {
+      const defaultAge = [24, 42, 18][idx % 3];
+      if (tx.token && tx.tokenAmount && tx.swapPair) {
+        const meta = getTokenMeta(tx.token);
+        const realAge = getRealAgeMinutes(meta);
+        return {
+          ...tx,
+          tokenAddress: tx.tokenAddress || meta.address || '',
+          tokenAgeMinutes: realAge !== null ? realAge : (typeof tx.tokenAgeMinutes === 'number' ? tx.tokenAgeMinutes : defaultAge)
+        };
+      }
+      const nonEth = TOKENS_CATALOG.filter((t) => t.symbol !== 'ETH');
+      const tokenObj = nonEth[idx % nonEth.length];
+      const rawQty = (tx.value || 1) * tokenObj.perEth;
+      let tokenSide = 'تحويل';
+      let swapPair = tokenObj.symbol;
+      if (tx.type === 'DEX') {
+        const isBuy = idx % 2 === 0;
+        tokenSide = isBuy ? 'شراء' : 'بيع';
+        swapPair = isBuy ? `ETH → ${tokenObj.symbol}` : `${tokenObj.symbol} → ETH`;
+      } else if (tx.type === 'IN') {
+        tokenSide = 'استقبال';
+        swapPair = tokenObj.symbol;
+      } else {
+        tokenSide = 'إرسال';
+        swapPair = tokenObj.symbol;
+      }
+      return {
+        ...tx,
+        tokenAgeMinutes: typeof tx.tokenAgeMinutes === 'number' ? tx.tokenAgeMinutes : defaultAge,
+        token: tokenObj.symbol,
+        tokenName: tokenObj.name,
+        tokenAmount: formatTokenQty(rawQty),
+        tokenSide,
+        swapPair
+      };
+    }
+    const CHAIN_LABELS = {
+      Ethereum: { label: 'Ethereum', id: 1 },
+      Arbitrum: { label: 'Arbitrum', id: 42161 },
+      Base: { label: 'Base', id: 8453 },
+      Solana: { label: 'Solana', id: 'mainnet-beta' }
+    };
+
+    const defaultState = () => ({
+      activeTab: 'feed',
+      filter: 'ALL',
+      search: '',
+      isRunning: true,
+      settings: {
+        chain: 'Ethereum',
+        minEth: 1.0,
+        dexAlways: true,
+        maxAgeEnabled: false,
+        maxAgeMinutes: 60,
+        tgEnabled: false,
+        tgToken: '',
+        tgChatId: ''
+      },
+      sentTelegramIds: [],
+      wallets: [
+        { id: 'w1', label: 'حوت_Ethereum_1', address: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', active: true },
+        { id: 'w2', label: 'صندوق_استثماري_A', address: '0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', active: true },
+        { id: 'w3', label: 'محفظة_تداول_ذكي', address: '0x28C6c06298d514Db089934071355E5743bf21d60', active: true },
+        { id: 'w4', label: 'حوت_Solana_1', address: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', chain: 'Solana', active: true }
+      ],
+      transactions: [
+        {
+          id: 'tx1',
+          tokenAgeMinutes: getRealAgeMinutes(getTokenMeta('PEPE')),
+          hash: '0x9a3f8c1d4b2e77a1c08d5f2e91b4a6c3d7e8f0a2b1c4d5e6f7a8b9c0d1e2f301',
+          walletId: 'w1',
+          walletLabel: 'حوت_Ethereum_1',
+          type: 'DEX',
+          value: 14.5,
+          token: 'PEPE',
+          tokenName: 'Pepe',
+          tokenAmount: '3.05B',
+          tokenSide: 'شراء',
+          swapPair: 'ETH → PEPE',
+          counterparty: 'Uniswap V3 Router',
+          timestamp: Date.now() - 4 * 60 * 1000
+        },
+        {
+          id: 'tx2',
+          tokenAgeMinutes: getRealAgeMinutes(getTokenMeta('LINK')),
+          hash: '0x4b7e2d9f1a6c88e0b3d5a7f9c1e2d3b4a5c6d7e8f9a0b1c2d3e4f5a6b7c8d902',
+          walletId: 'w2',
+          walletLabel: 'صندوق_استثماري_A',
+          type: 'IN',
+          value: 42.0,
+          token: 'LINK',
+          tokenName: 'Chainlink',
+          tokenAmount: '6,720',
+          tokenSide: 'استقبال',
+          swapPair: 'LINK',
+          counterparty: '0x88e6...5640',
+          timestamp: Date.now() - 16 * 60 * 1000
+        },
+        {
+          id: 'tx3',
+          tokenAgeMinutes: getRealAgeMinutes(getTokenMeta('ARB')),
+          hash: '0x7c1d5e9a3b6f22c4d8e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b103',
+          walletId: 'w3',
+          walletLabel: 'محفظة_تداول_ذكي',
+          type: 'OUT',
+          value: 6.75,
+          token: 'ARB',
+          tokenName: 'Arbitrum',
+          tokenAmount: '21,600',
+          tokenSide: 'إرسال',
+          swapPair: 'ARB',
+          counterparty: '0x3f5C...F0bE',
+          timestamp: Date.now() - 31 * 60 * 1000
+        },
+        {
+          id: 'tx4',
+          tokenAgeMinutes: getRealAgeMinutes(getTokenMeta('AAVE')),
+          hash: '0x1e8a4f2c7b9d66e5a3c1f0d2e4b6a8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f004',
+          walletId: 'w1',
+          walletLabel: 'حوت_Ethereum_1',
+          type: 'DEX',
+          value: 0.85,
+          token: 'AAVE',
+          tokenName: 'Aave',
+          tokenAmount: '10.20',
+          tokenSide: 'بيع',
+          swapPair: 'AAVE → ETH',
+          counterparty: '1inch Aggregation Router',
+          timestamp: Date.now() - 49 * 60 * 1000
+        },
+        {
+          id: 'tx_sol_1',
+          tokenAgeMinutes: getRealAgeMinutes(getTokenMeta('WIF')),
+          hash: '5K8pQ2mN9vR4xT7wZ1cB6dF3hJ5kL8nP2qS4uV7wX9yZ1aB3cD5eF7gH9jK2mN4p',
+          walletId: 'w4',
+          walletLabel: 'حوت_Solana_1',
+          chain: 'Solana',
+          unit: 'SOL',
+          type: 'DEX',
+          value: 45.0,
+          token: 'WIF',
+          tokenName: 'dogwifhat',
+          tokenAmount: '4,275',
+          tokenSide: 'شراء',
+          swapPair: 'SOL → WIF',
+          counterparty: 'Jupiter v6',
+          timestamp: Date.now() - 9 * 60 * 1000
+        },
+        {
+          id: 'tx_sol_2',
+          tokenAgeMinutes: getRealAgeMinutes(getTokenMeta('BONK')),
+          hash: '3M7rT9vW2yB5dG8jL1nQ4sU7wZ0cF3hK6mP9rT2vY5bE8hJ1kM4nQ7sU0wX3zA6c',
+          walletId: 'w4',
+          walletLabel: 'حوت_Solana_1',
+          chain: 'Solana',
+          unit: 'SOL',
+          type: 'DEX',
+          value: 18.5,
+          token: 'BONK',
+          tokenName: 'Bonk',
+          tokenAmount: '107.30M',
+          tokenSide: 'شراء',
+          swapPair: 'SOL → BONK',
+          counterparty: 'Raydium AMM',
+          timestamp: Date.now() - 22 * 60 * 1000
+        },
+        {
+          id: 'tx_sol_3',
+          tokenAgeMinutes: getRealAgeMinutes(getTokenMeta('JUP')),
+          hash: '2P9sV1xZ4cF7hK0mP3rU6wY9bE2gJ5lN8qT1vX4zC7fI0kM3pS6uW9yA2dG5hJ8k',
+          walletId: 'w4',
+          walletLabel: 'حوت_Solana_1',
+          chain: 'Solana',
+          unit: 'SOL',
+          type: 'IN',
+          value: 30.0,
+          token: 'JUP',
+          tokenName: 'Jupiter',
+          tokenAmount: '5,250',
+          tokenSide: 'استقبال',
+          swapPair: 'JUP',
+          counterparty: '9WzD...AWWM',
+          timestamp: Date.now() - 38 * 60 * 1000
+        }
+      ]
+    });
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        const def = defaultState();
+        const mergedWallets = Array.isArray(parsed.wallets) ? [...parsed.wallets] : [...def.wallets];
+        if (!mergedWallets.some((w) => w.chain === 'Solana')) {
+          mergedWallets.push(def.wallets.find((w) => w.chain === 'Solana'));
+        }
+        const isFakeDemoTx = (tx) => {
+          const addr = String(tx.tokenAddress || '');
+          const sym = String(tx.token || '');
+          return (
+            addr.startsWith('DemoSol') ||
+            addr.startsWith('0xDeMo') ||
+            sym === 'SOLAI' ||
+            sym === 'NEWMEME' ||
+            sym === 'ALPHA2X'
+          );
+        };
+        const mergedTxs = Array.isArray(parsed.transactions)
+          ? parsed.transactions.filter((tx) => !isFakeDemoTx(tx)).map((tx, idx) => enrichTransaction(tx, idx))
+          : [...def.transactions];
+        if (!mergedTxs.some((tx) => tx.chain === 'Solana' || tx.unit === 'SOL')) {
+          mergedTxs.push(...def.transactions.filter((tx) => tx.chain === 'Solana'));
+        }
+        return {
+          ...def,
+          ...parsed,
+          wallets: mergedWallets,
+          transactions: mergedTxs,
+          sentTelegramIds: Array.isArray(parsed.sentTelegramIds) ? parsed.sentTelegramIds.slice(-200) : [],
+          settings: { ...def.settings, ...(parsed.settings || {}) }
+        };
+      } catch (e) {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+    }
+
+    let state = loadState();
+    let simTimer = null;
+    let liveDexTimer = null;
+    let flowChart = null;
+    let currentModalHash = '';
+    let currentModalTokenAddr = '';
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast(successMsg),
+          () => fallbackCopy(text, successMsg)
+        );
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('تعذّر النسخ تلقائياً');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function shortAddr(addr) {
+      if (!addr || addr.length < 14) return addr || '';
+      return addr.slice(0, 6) + '...' + addr.slice(-4);
+    }
+
+    function timeAgo(ts) {
+      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diffSec < 60) return 'الآن';
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `منذ ${mins} د`;
+      const hrs = Math.floor(mins / 60);
+      return `منذ ${hrs} س`;
+    }
+
+    function randomHex(len) {
+      const chars = '0123456789abcdef';
+      let out = '0x';
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * 16)];
+      return out;
+    }
+
+    function typeMeta(type) {
+      if (type === 'DEX') {
+        return {
+          label: 'تفاعل DEX',
+          badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+          icon: 'repeat'
+        };
+      }
+      if (type === 'IN') {
+        return {
+          label: 'داخل (IN)',
+          badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          icon: 'arrow-down-left'
+        };
+      }
+      return {
+        label: 'خارج (OUT)',
+        badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        icon: 'arrow-up-right'
+      };
+    }
+
+    function qualifiesAlert(tx) {
+      if (state.settings.maxAgeEnabled) {
+        const age = typeof tx.tokenAgeMinutes === 'number' ? tx.tokenAgeMinutes : 9999;
+        if (age > (state.settings.maxAgeMinutes || 60)) return false;
+      }
+      if (tx.type === 'DEX' && state.settings.dexAlways) return true;
+      return tx.value >= state.settings.minEth;
+    }
+
+    function generateSampleTx() {
+      const activeWallets = state.wallets.filter((w) => w.active);
+      if (activeWallets.length === 0) return;
+
+      const preferSol = state.settings.chain === 'Solana' || state.filter === 'SOL';
+      const solWallets = activeWallets.filter((w) => w.chain === 'Solana');
+      const wallet = (preferSol && solWallets.length)
+        ? solWallets[Math.floor(Math.random() * solWallets.length)]
+        : activeWallets[Math.floor(Math.random() * activeWallets.length)];
+      const isSol = wallet.chain === 'Solana';
+      const unit = isSol ? 'SOL' : 'ETH';
+      const roll = Math.random();
+      const type = roll < 0.45 ? 'DEX' : roll < 0.75 ? 'IN' : 'OUT';
+      const value = Number((Math.random() * (isSol ? 85 : 28) + (isSol ? 2 : 0.3)).toFixed(2));
+      const counterparty =
+        type === 'DEX'
+          ? (isSol
+              ? SOLANA_DEX_NAMES[Math.floor(Math.random() * SOLANA_DEX_NAMES.length)]
+              : DEX_NAMES[Math.floor(Math.random() * DEX_NAMES.length)])
+          : isSol
+            ? '9WzD...AWWM'
+            : shortAddr(randomHex(40));
+
+      const pool = TOKENS_CATALOG.filter((t) => (isSol ? (t.chain === 'Solana' && t.symbol !== 'SOL') : (!t.chain && t.symbol !== 'ETH')));
+      const tokenObj = pool[Math.floor(Math.random() * pool.length)];
+      const perUnit = isSol ? (tokenObj.perSol || 1) : (tokenObj.perEth || 1);
+      const isBuy = Math.random() < 0.55;
+      const tokenSide = type === 'DEX' ? (isBuy ? 'شراء' : 'بيع') : type === 'IN' ? 'استقبال' : 'إرسال';
+      const swapPair = type === 'DEX' ? (isBuy ? `${unit} → ${tokenObj.symbol}` : `${tokenObj.symbol} → ${unit}`) : tokenObj.symbol;
+
+      const tx = {
+        id: 'tx_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+        hash: isSol ? randomHex(64).slice(2) : randomHex(64),
+        walletId: wallet.id,
+        walletLabel: wallet.label,
+        chain: isSol ? 'Solana' : state.settings.chain,
+        unit,
+        type,
+        value,
+        token: tokenObj.symbol,
+        tokenName: tokenObj.name,
+        tokenAddress: tokenObj.address,
+        tokenAgeMinutes: getRealAgeMinutes(tokenObj),
+        tokenAmount: formatTokenQty(value * perUnit),
+        tokenSide,
+        swapPair,
+        counterparty,
+        timestamp: Date.now()
+      };
+
+      state.transactions.unshift(tx);
+      if (state.transactions.length > 60) state.transactions.pop();
+      saveState();
+      renderAll();
+
+      if (qualifiesAlert(tx)) {
+        showToast(`رصد ${tokenSide} ${tokenObj.symbol} (${value.toFixed(2)} ${unit})`);
+      }
+    }
+
+    function renderKPIs() {
+      const activeWalletsCount = state.wallets.filter((w) => w.active).length;
+      const qualified = state.transactions.filter(qualifiesAlert);
+      const totalVol = qualified.reduce((sum, tx) => sum + tx.value, 0);
+
+      document.getElementById('kpiWallets').textContent = String(activeWalletsCount);
+      document.getElementById('kpiAlerts').textContent = String(qualified.length);
+      document.getElementById('kpiVolume').textContent = totalVol.toFixed(1) + ' ETH';
+      document.getElementById('kpiThreshold').textContent = state.settings.minEth.toFixed(2) + ' ETH';
+      document.getElementById('headerChainLabel').textContent = state.settings.chain;
+    }
+
+    function renderFeed() {
+      const feedList = document.getElementById('feedList');
+      const feedEmpty = document.getElementById('feedEmpty');
+      const q = state.search.trim().toLowerCase();
+
+      const filtered = state.transactions.filter((tx) => {
+        if (!qualifiesAlert(tx)) return false;
+        if (state.filter === 'SOL' && tx.chain !== 'Solana' && tx.unit !== 'SOL') return false;
+        if (state.filter === 'RAY') {
+          const cp = String(tx.counterparty || '').toLowerCase();
+          if (!cp.includes('raydium') && !cp.includes('launchlab')) return false;
+        }
+        if (state.filter !== 'ALL' && state.filter !== 'SOL' && state.filter !== 'RAY' && tx.type !== state.filter) return false;
+        if (q) {
+          const hay = `${tx.walletLabel} ${tx.hash} ${tx.counterparty} ${tx.token || ''} ${tx.tokenName || ''} ${tx.swapPair || ''} ${tx.tokenAddress || getTokenMeta(tx.token).address || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        feedList.innerHTML = '';
+        feedEmpty.classList.remove('hidden');
+        return;
+      }
+
+      feedEmpty.classList.add('hidden');
+      feedList.innerHTML = filtered
+        .map((tx) => {
+          const meta = typeMeta(tx.type);
+          const tMeta = getTokenMeta(tx.token || 'ETH');
+          const displayAddr = tx.tokenAddress || tMeta.address || '';
+          const sideLabel = tx.tokenSide || '';
+          const sideColor = sideLabel === 'شراء' ? 'text-emerald-300' : sideLabel === 'بيع' ? 'text-rose-300' : 'text-slate-300';
+          return `
+            <button type="button" data-tx-id="${tx.id}"
+              class="tx-card w-full text-right rounded-2xl bg-surface-900 border border-slate-800 hover:border-sky-500/40 p-3.5 transition flex items-center justify-between gap-3">
+              <div class="min-w-0 space-y-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-sm text-white truncate">${tx.walletLabel}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${meta.badge}">${meta.label}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border font-mono ${tMeta.badge}" dir="ltr">${tx.swapPair || tx.token || 'ETH'}</span>
+                  <span class="px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${
+                    (tx.tokenAgeMinutes ?? 999) <= 60
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-surface-800 text-slate-400 border-slate-700'
+                  }">عمر ${formatTokenAge(tx.tokenAgeMinutes)}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 truncate flex items-center gap-1.5 flex-wrap">
+                  <span class="font-semibold ${sideColor}">${sideLabel}</span>
+                  <span class="font-mono text-slate-200" dir="ltr">${tx.tokenAmount || ''} ${tx.token || ''}</span>
+                  <span class="text-slate-600">•</span>
+                  <span>${tx.counterparty}</span>
+                  <span class="text-slate-600">•</span>
+                  <span>${timeAgo(tx.timestamp)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
+                  <span>CA:</span>
+                  <span class="font-mono text-slate-300 bg-surface-950/90 border border-slate-800 px-1.5 py-0.5 rounded" dir="ltr">${shortAddr(displayAddr)}</span>
+                  <span role="button" tabindex="0" data-copy-ca="${displayAddr}" class="copy-ca-chip text-sky-400 hover:text-sky-300 font-semibold cursor-pointer px-1">نسخ</span>
+                  ${tx.isLive ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 font-semibold">مباشر</span>' : ''}
+                </div>
+              </div>
+              <div class="text-left shrink-0">
+                <div class="font-mono font-bold text-sm text-white" dir="ltr">${tx.isLive && tx.liquidityUsd ? "$" + Math.round(tx.liquidityUsd).toLocaleString("en-US") : tx.value.toFixed(2) + " " + (tx.unit || "ETH")}</div>
+                <div class="text-[10px] text-sky-400 font-mono" dir="ltr">${shortAddr(tx.hash)}</div>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      feedList.querySelectorAll('.copy-ca-chip').forEach((chip) => {
+        chip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          copyText(chip.dataset.copyCa, 'تم نسخ عنوان العملة (CA)');
+        });
+      });
+
+      feedList.querySelectorAll('.tx-card').forEach((btn) => {
+        btn.addEventListener('click', () => openTxModal(btn.dataset.txId));
+      });
+    }
+
+    function renderWallets() {
+      const container = document.getElementById('walletsList');
+      if (state.wallets.length === 0) {
+        container.innerHTML =
+          '<div class="rounded-2xl bg-surface-900 border border-slate-800 p-6 text-center text-xs text-slate-400">لا توجد محافظ مضافة حالياً.</div>';
+        return;
+      }
+
+      container.innerHTML = state.wallets
+        .map((w) => {
+          const count = state.transactions.filter((t) => t.walletId === w.id).length;
+          return `
+            <div class="rounded-2xl bg-surface-900 border border-slate-800 p-3.5 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${w.active ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                  <span class="font-bold text-sm text-white truncate">${w.label}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 font-mono mt-0.5 truncate" dir="ltr">${shortAddr(w.address)}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5">${count} حركات مسجّلة</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-toggle-wallet="${w.id}"
+                  class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                    w.active
+                      ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-700 bg-surface-800 text-slate-400'
+                  }">
+                  ${w.active ? 'نشط' : 'متوقف'}
+                </button>
+                <button type="button" data-delete-wallet="${w.id}"
+                  class="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      container.querySelectorAll('[data-toggle-wallet]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = state.wallets.find((w) => w.id === btn.dataset.toggleWallet);
+          if (target) {
+            target.active = !target.active;
+            saveState();
+            renderAll();
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-delete-wallet]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.deleteWallet;
+          state.wallets = state.wallets.filter((w) => w.id !== id);
+          saveState();
+          renderAll();
+          showToast('تم حذف المحفظة');
+        });
+      });
+    }
+
+    function renderAnalytics() {
+      const qualified = state.transactions.filter(qualifiesAlert);
+      const dexVol = qualified.filter((t) => t.type === 'DEX').reduce((s, t) => s + t.value, 0);
+      const inVol = qualified.filter((t) => t.type === 'IN').reduce((s, t) => s + t.value, 0);
+      const outVol = qualified.filter((t) => t.type === 'OUT').reduce((s, t) => s + t.value, 0);
+
+      const canvas = document.getElementById('flowChart');
+      if (canvas && typeof Chart !== 'undefined') {
+        const data = [Number(dexVol.toFixed(2)), Number(inVol.toFixed(2)), Number(outVol.toFixed(2))];
+        if (!flowChart) {
+          flowChart = new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels: ['تفاعل DEX', 'داخل (IN)', 'خارج (OUT)'],
+              datasets: [
+                {
+                  label: 'ETH',
+                  data,
+                  backgroundColor: ['rgba(245, 158, 11, 0.75)', 'rgba(16, 185, 129, 0.75)', 'rgba(244, 63, 94, 0.75)'],
+                  borderRadius: 10
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false }
+              },
+              scales: {
+                x: { ticks: { color: '#cbd5e1' }, grid: { display: false } },
+                y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.12)' } }
+              }
+            }
+          });
+        } else {
+          flowChart.data.datasets[0].data = data;
+          flowChart.update();
+        }
+      }
+
+      const tokensContainer = document.getElementById('topTokensBreakdown');
+      if (tokensContainer) {
+        const tokenMap = {};
+        qualified.forEach((tx) => {
+          const sym = tx.token || 'ETH';
+          if (!tokenMap[sym]) tokenMap[sym] = { symbol: sym, name: tx.tokenName || sym, unit: tx.unit || 'ETH', vol: 0, count: 0 };
+          tokenMap[sym].vol += tx.value;
+          tokenMap[sym].count += 1;
+        });
+        const topTokens = Object.values(tokenMap).sort((a, b) => b.vol - a.vol);
+        tokensContainer.innerHTML = topTokens.length
+          ? topTokens
+              .map((tk) => {
+                const tMeta = getTokenMeta(tk.symbol);
+                return `
+                  <button type="button" data-filter-token="${tk.symbol}"
+                    class="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-950/70 border border-slate-800 hover:border-sky-500/40 transition text-right">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="px-2 py-0.5 rounded-lg text-xs font-bold font-mono border ${tMeta.badge}" dir="ltr">${tk.symbol}</span>
+                      <span class="text-xs text-slate-300 truncate">${tk.name}</span>
+                      <span class="text-[10px] font-mono text-slate-400 hidden sm:inline" dir="ltr">${shortAddr(tMeta.address)}</span>
+                      <span class="text-[11px] text-slate-500">(${tk.count} صفقات)</span>
+                    </div>
+                    <span class="font-mono text-xs font-bold text-white shrink-0" dir="ltr">${tk.vol.toFixed(2)} ${tk.unit}</span>
+                  </button>
+                `;
+              })
+              .join('')
+          : '<p class="text-xs text-slate-400">لا توجد عملات متداولة بعد.</p>';
+
+        tokensContainer.querySelectorAll('[data-filter-token]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const sym = btn.dataset.filterToken;
+            state.search = sym;
+            state.filter = 'ALL';
+            state.activeTab = 'feed';
+            document.getElementById('searchInput').value = sym;
+            saveState();
+            renderAll();
+          });
+        });
+      }
+
+      const breakdown = document.getElementById('topWalletsBreakdown');
+      const totals = state.wallets.map((w) => {
+        const vol = qualified.filter((t) => t.walletId === w.id).reduce((s, t) => s + t.value, 0);
+        return { label: w.label, vol };
+      }).sort((a, b) => b.vol - a.vol);
+
+      const maxVol = Math.max(1, ...totals.map((t) => t.vol));
+      breakdown.innerHTML = totals.length
+        ? totals
+            .map(
+              (item) => `
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-200 font-medium">${item.label}</span>
+                    <span class="font-mono text-sky-400" dir="ltr">${item.vol.toFixed(2)} ETH</span>
+                  </div>
+                  <div class="h-2 rounded-full bg-surface-800 overflow-hidden">
+                    <div class="h-full rounded-full bg-sky-500" style="width:${Math.round((item.vol / maxVol) * 100)}%"></div>
+                  </div>
+                </div>
+              `
+            )
+            .join('')
+        : '<p class="text-xs text-slate-400">لا توجد بيانات كافية بعد.</p>';
+    }
+
+    function renderSettings() {
+      document.getElementById('chainSelect').value = state.settings.chain;
+      document.getElementById('thresholdRange').value = Math.min(50, state.settings.minEth);
+      document.getElementById('thresholdInput').value = state.settings.minEth;
+      document.getElementById('thresholdReadout').textContent = state.settings.minEth.toFixed(2) + ' ETH';
+      document.getElementById('dexAlwaysToggle').checked = state.settings.dexAlways;
+      document.getElementById('maxAgeToggle').checked = Boolean(state.settings.maxAgeEnabled);
+      const ageMins = state.settings.maxAgeMinutes || 60;
+      document.getElementById('maxAgeMinutesInput').value = ageMins;
+      document.getElementById('maxAgeReadout').textContent = ageMins === 60 ? '60 دقيقة (1 ساعة)' : `${ageMins} دقيقة`;
+      const tgEnabled = Boolean(state.settings.tgEnabled);
+      document.getElementById('tgEnabledToggle').checked = tgEnabled;
+      document.getElementById('tgTokenInput').value = state.settings.tgToken || '';
+      document.getElementById('tgChatIdInput').value = state.settings.tgChatId || '';
+      document.getElementById('tgSentCount').textContent = `المُرسَل: ${(state.sentTelegramIds || []).length}`;
+      const tgBadge = document.getElementById('tgStatusBadge');
+      if (tgEnabled && state.settings.tgToken && state.settings.tgChatId) {
+        tgBadge.textContent = 'مفعّل';
+        tgBadge.className = 'text-[10px] px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
+      } else if (tgEnabled) {
+        tgBadge.textContent = 'ينقص التوكن/ID';
+        tgBadge.className = 'text-[10px] px-2 py-0.5 rounded-full border border-amber-500/40 bg-amber-500/15 text-amber-300';
+      } else {
+        tgBadge.textContent = 'غير مفعّل';
+        tgBadge.className = 'text-[10px] px-2 py-0.5 rounded-full border border-slate-700 bg-surface-800 text-slate-400';
+      }
+    }
+
+    function renderTabs() {
+      ['feed', 'wallets', 'analytics', 'settings'].forEach((tab) => {
+        const sec = document.getElementById('view-' + tab);
+        sec.classList.toggle('hidden', state.activeTab !== tab);
+      });
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.classList.toggle('text-sky-400', active);
+        btn.classList.toggle('text-slate-400', !active);
+      });
+    }
+
+    function renderSimStatus() {
+      const dot = document.getElementById('statusDot');
+      const txt = document.getElementById('statusText');
+      const btn = document.getElementById('toggleSimBtn');
+      const lbl = document.getElementById('toggleSimLabel');
+
+      if (state.isRunning) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 pulse-dot';
+        txt.textContent = 'تحديث تلقائي كل 60 ث';
+        btn.className =
+          'px-3 py-1.5 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition flex items-center gap-1.5';
+        lbl.textContent = 'إيقاف';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        txt.textContent = 'المراقبة متوقفة مؤقتاً';
+        btn.className =
+          'px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-600 bg-surface-800 text-slate-200 hover:bg-surface-700 transition flex items-center gap-1.5';
+        lbl.textContent = 'تشغيل';
+      }
+    }
+
+    function renderFilterButtons() {
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        const active = btn.dataset.filter === state.filter;
+        btn.className = active
+          ? 'filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-sky-500 text-slate-950'
+          : 'filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300';
+      });
+      const pill = document.getElementById('ageFilterPill');
+      if (pill) {
+        const mins = state.settings.maxAgeMinutes || 60;
+        pill.textContent = mins === 60 ? 'عمر ≤ 1 س' : `عمر ≤ ${formatTokenAge(mins)}`;
+        pill.className = state.settings.maxAgeEnabled
+          ? 'px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-emerald-500 text-slate-950 border border-emerald-400 transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-surface-900 border border-slate-800 text-slate-300 transition';
+      }
+    }
+
+    function renderAll() {
+      renderTabs();
+      renderSimStatus();
+      renderFilterButtons();
+      renderKPIs();
+      renderFeed();
+      renderWallets();
+      renderSettings();
+      if (state.activeTab === 'analytics') {
+        renderAnalytics();
+      }
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons();
+      }
+    }
+
+    function openTxModal(txId) {
+      const tx = state.transactions.find((t) => t.id === txId);
+      if (!tx) return;
+      currentModalHash = tx.hash;
+      const modalTokenMeta = getTokenMeta(tx.token || 'ETH');
+      currentModalTokenAddr = tx.tokenAddress || modalTokenMeta.address || '';
+      const meta = typeMeta(tx.type);
+      const dt = new Date(tx.timestamp).toLocaleString('ar-EG');
+
+      document.getElementById('txModalBody').innerHTML = `
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">المحفظة</span><span class="font-bold text-white">${tx.walletLabel}</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">النوع</span><span class="px-2 py-0.5 rounded-full text-[11px] border ${meta.badge}">${meta.label}</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">العملة / الزوج</span><span class="font-mono font-bold text-sky-300" dir="ltr">${tx.swapPair || tx.token || 'ETH'}</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">عمر العملة</span><span class="font-medium ${(tx.tokenAgeMinutes ?? 999) <= 60 ? 'text-emerald-300' : 'text-slate-200'}">${formatTokenAge(tx.tokenAgeMinutes)}</span></div>
+        ${tx.priceUsd ? `<div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">السعر (DexScreener)</span><span class="font-mono text-white" dir="ltr">$${tx.priceUsd}</span></div>` : ''}
+        ${tx.liquidityUsd ? `<div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">السيولة</span><span class="font-mono text-emerald-300" dir="ltr">$${Number(tx.liquidityUsd).toLocaleString('en-US', { maximumFractionDigits: 0 })}</span></div>` : ''}
+        ${tx.dexUrl ? `<div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">الرابط الرسمي</span><a href="${tx.dexUrl}" target="_blank" rel="noopener noreferrer" class="text-sky-400 underline font-medium">فتح على DexScreener</a></div>` : ''}
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">الكمية المقدّرة</span><span class="font-mono font-semibold text-white" dir="ltr">${tx.tokenAmount || ''} ${tx.token || ''}</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">الشبكة</span><span class="text-slate-200 font-medium">${tx.chain || 'Ethereum'}</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">القيمة</span><span class="font-mono font-bold text-emerald-400" dir="ltr">${tx.value.toFixed(4)} ${tx.unit || 'ETH'}</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">الطرف المقابل</span><span class="text-slate-200">${tx.counterparty}</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">الوقت</span><span class="text-slate-200">${dt}</span></div>
+        <div class="pt-1">
+          <div class="text-slate-400 mb-1">عنوان العملة / العقد (CA)</div>
+          <div class="font-mono text-[11px] break-all bg-surface-950 p-2 rounded-lg border border-emerald-500/25 text-emerald-300" dir="ltr">${currentModalTokenAddr}</div>
+        </div>
+        <div class="pt-1">
+          <div class="text-slate-400 mb-1">رقم المعاملة (Hash)</div>
+          <div class="font-mono text-[11px] break-all bg-surface-950 p-2 rounded-lg border border-slate-800 text-sky-300" dir="ltr">${tx.hash}</div>
+        </div>
+      `;
+      document.getElementById('txModal').classList.remove('hidden');
+    }
+
+    function restartSimLoop() {
+      if (simTimer) clearInterval(simTimer);
+      if (liveDexTimer) clearInterval(liveDexTimer);
+      simTimer = null;
+      liveDexTimer = null;
+      if (state.isRunning) {
+        simTimer = setInterval(generateSampleTx, 6500);
+        liveDexTimer = setInterval(fetchLiveDexScreener, 60000);
+      }
+    }
+
+    // Event Bindings
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        saveState();
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filter = btn.dataset.filter;
+        renderFilterButtons();
+        renderFeed();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.search = e.target.value;
+      renderFeed();
+    });
+
+    document.getElementById('toggleSimBtn').addEventListener('click', () => {
+      state.isRunning = !state.isRunning;
+      saveState();
+      renderSimStatus();
+      restartSimLoop();
+    });
+
+    document.getElementById('simulateNowBtn').addEventListener('click', generateSampleTx);
+
+    document.getElementById('addWalletForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const labelEl = document.getElementById('walletLabelInput');
+      const addrEl = document.getElementById('walletAddressInput');
+      const errEl = document.getElementById('walletFormError');
+      const label = labelEl.value.trim();
+      const address = addrEl.value.trim();
+
+      const isEvm = /^0x[a-fA-F0-9]{40}$/.test(address);
+      const isSolAddr = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address);
+      if (!isEvm && !isSolAddr) {
+        errEl.textContent = 'أدخل عنوان EVM صالح (0x... من 42 خانة) أو عنوان Solana (32–44 خانة).';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (state.wallets.some((w) => w.address.toLowerCase() === address.toLowerCase())) {
+        errEl.textContent = 'هذه المحفظة مضافة بالفعل.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      errEl.classList.add('hidden');
+      state.wallets.unshift({
+        id: 'w_' + Date.now(),
+        label: label || 'محفظة جديدة',
+        address,
+        chain: isSolAddr ? 'Solana' : state.settings.chain,
+        active: true
+      });
+      labelEl.value = '';
+      addrEl.value = '';
+      saveState();
+      renderAll();
+      showToast('تمت إضافة المحفظة بنجاح');
+    });
+
+    document.getElementById('chainSelect').addEventListener('change', (e) => {
+      state.settings.chain = e.target.value;
+      saveState();
+      renderKPIs();
+      showToast(`تم التحويل إلى ${state.settings.chain}`);
+    });
+
+    function updateThreshold(val) {
+      const parsed = Math.max(0.1, Number(val) || 0.1);
+      state.settings.minEth = parsed;
+      saveState();
+      renderSettings();
+      renderKPIs();
+      renderFeed();
+      if (state.activeTab === 'analytics') renderAnalytics();
+    }
+
+    document.getElementById('thresholdRange').addEventListener('input', (e) => updateThreshold(e.target.value));
+    document.getElementById('thresholdInput').addEventListener('input', (e) => updateThreshold(e.target.value));
+
+    document.getElementById('dexAlwaysToggle').addEventListener('change', (e) => {
+      state.settings.dexAlways = e.target.checked;
+      saveState();
+      renderKPIs();
+      renderFeed();
+      if (state.activeTab === 'analytics') renderAnalytics();
+    });
+
+    document.getElementById('ageFilterPill').addEventListener('click', () => {
+      state.settings.maxAgeEnabled = !state.settings.maxAgeEnabled;
+      saveState();
+      renderAll();
+      showToast(state.settings.maxAgeEnabled ? `تفعيل شرط عمر العملة ≤ ${formatTokenAge(state.settings.maxAgeMinutes || 60)}` : 'تم إلغاء شرط عمر العملة');
+    });
+
+    document.getElementById('maxAgeToggle').addEventListener('change', (e) => {
+      state.settings.maxAgeEnabled = e.target.checked;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('maxAgeMinutesInput').addEventListener('input', (e) => {
+      const val = Math.max(5, Math.min(1440, Number(e.target.value) || 60));
+      state.settings.maxAgeMinutes = val;
+      saveState();
+      renderFilterButtons();
+      renderSettings();
+      renderKPIs();
+      renderFeed();
+      if (state.activeTab === 'analytics') renderAnalytics();
+    });
+
+    document.getElementById('copyConfigBtn').addEventListener('click', () => {
+      const chainInfo = CHAIN_LABELS[state.settings.chain] || CHAIN_LABELS.Ethereum;
+      const exportObj = {
+        chain: chainInfo.label,
+        chain_id: chainInfo.id,
+        min_eth_value: state.settings.minEth,
+        dex_always_alert: state.settings.dexAlways,
+        max_token_age_enabled: Boolean(state.settings.maxAgeEnabled),
+        max_token_age_minutes: state.settings.maxAgeMinutes || 60,
+        watched_wallets: state.wallets
+          .filter((w) => w.active)
+          .reduce((acc, w) => {
+            acc[w.address] = w.label;
+            return acc;
+          }, {})
+      };
+      copyText(JSON.stringify(exportObj, null, 2), 'تم نسخ إعدادات البوت بصيغة JSON');
+    });
+
+    document.getElementById('resetDemoBtn').addEventListener('click', () => {
+      document.getElementById('confirmModal').classList.remove('hidden');
+    });
+    document.getElementById('confirmResetNo').addEventListener('click', () => {
+      document.getElementById('confirmModal').classList.add('hidden');
+    });
+    document.getElementById('confirmResetYes').addEventListener('click', () => {
+      state = defaultState();
+      saveState();
+      document.getElementById('confirmModal').classList.add('hidden');
+      renderAll();
+      restartSimLoop();
+      showToast('تمت إعادة ضبط البيانات');
+    });
+
+    document.getElementById('closeTxModal').addEventListener('click', () => {
+      document.getElementById('txModal').classList.add('hidden');
+    });
+    document.getElementById('closeTxModalBtn').addEventListener('click', () => {
+      document.getElementById('txModal').classList.add('hidden');
+    });
+    document.getElementById('copyTokenAddrBtn').addEventListener('click', () => {
+      copyText(currentModalTokenAddr, 'تم نسخ عنوان العملة (CA)');
+    });
+    document.getElementById('copyTxHashBtn').addEventListener('click', () => {
+      copyText(currentModalHash, 'تم نسخ رقم المعاملة');
+    });
+
+    async function fetchLiveDexScreener() {
+      const btn = document.getElementById('fetchDexBtn');
+      const lbl = document.getElementById('fetchDexLabel');
+      const statusEl = document.getElementById('liveStatusText');
+      if (btn) btn.disabled = true;
+      if (lbl) lbl.textContent = 'جاري الجلب...';
+      if (statusEl) statusEl.textContent = 'جاري الاتصال بواجهة DexScreener العامة لجلب أحدث العملات الحقيقية وعناوين عقودها...';
+
+      try {
+        const supported = ['solana', 'ethereum', 'arbitrum', 'base'];
+        const byChain = {};
+        const feedUrls = [
+          'https://api.dexscreener.com/token-profiles/latest/v1',
+          'https://api.dexscreener.com/token-boosts/latest/v1'
+        ];
+        for (const fUrl of feedUrls) {
+          try {
+            const res = await fetch(fUrl);
+            if (!res.ok) continue;
+            const items = await res.json();
+            if (!Array.isArray(items)) continue;
+            for (const p of items) {
+              const cid = String(p.chainId || '').toLowerCase();
+              if (!supported.includes(cid) || !p.tokenAddress) continue;
+              if (!byChain[cid]) byChain[cid] = [];
+              if (!byChain[cid].includes(p.tokenAddress) && byChain[cid].length < 25) {
+                byChain[cid].push(p.tokenAddress);
+              }
+            }
+          } catch (e) {
+            // Continue with remaining sources
+          }
+        }
+
+        const addedMap = new Map();
+        const pushPair = (pair) => {
+          const cid = String(pair?.chainId || '').toLowerCase();
+          if (!supported.includes(cid)) return;
+          const addr = pair?.baseToken?.address;
+          if (!addr || addedMap.has(addr)) return;
+          const createdMs = Number(pair.pairCreatedAt || 0);
+          const ageMins = createdMs > 0 ? Math.max(1, Math.floor((Date.now() - createdMs) / 60000)) : null;
+          const chainPretty = cid === 'solana' ? 'Solana' : cid === 'arbitrum' ? 'Arbitrum' : cid === 'base' ? 'Base' : 'Ethereum';
+          const unit = cid === 'solana' ? 'SOL' : 'ETH';
+          const sym = pair.baseToken.symbol || 'TOKEN';
+          const name = pair.baseToken.name || sym;
+          const liq = pair?.liquidity?.usd ? Number(pair.liquidity.usd) : 0;
+          const labels = Array.isArray(pair.labels) ? pair.labels.filter(Boolean) : [];
+          const dexLabel = labels.length ? `${pair.dexId || 'DEX'} • ${labels.join('/')}` : (pair.dexId || 'DEX');
+
+          addedMap.set(addr, {
+            id: 'live_' + cid + '_' + addr.slice(0, 10),
+            isLive: true,
+            hash: pair.pairAddress || addr,
+            walletId: cid === 'solana' ? 'w4' : 'w1',
+            walletLabel: 'DexScreener مباشر',
+            chain: chainPretty,
+            unit,
+            type: 'DEX',
+            value: Math.max(0, Number((liq / 10000).toFixed(2))),
+            liquidityUsd: liq,
+            priceUsd: pair.priceUsd || '',
+            dexUrl: pair.url || '',
+            token: sym,
+            tokenName: name,
+            tokenAddress: addr,
+            tokenAgeMinutes: ageMins,
+            tokenAmount: pair.quoteToken?.symbol ? `مقابل ${pair.quoteToken.symbol}` : '',
+            tokenSide: 'إطلاق/زوج',
+            swapPair: `${sym}/${pair.quoteToken?.symbol || unit}`,
+            counterparty: dexLabel,
+            timestamp: createdMs > 0 ? createdMs : Date.now()
+          });
+        };
+
+        for (const [cid, addrs] of Object.entries(byChain)) {
+          try {
+            const pairRes = await fetch(`https://api.dexscreener.com/tokens/v1/${cid}/${addrs.join(',')}`);
+            if (!pairRes.ok) continue;
+            const pairs = await pairRes.json();
+            const list = Array.isArray(pairs) ? pairs : (Array.isArray(pairs.pairs) ? pairs.pairs : []);
+            list.forEach(pushPair);
+          } catch (e) {}
+        }
+
+        // Active search for LaunchLab & Raydium pairs on Solana
+        for (const q of ['launchlab', 'raydium']) {
+          try {
+            const sRes = await fetch(`https://api.dexscreener.com/latest/dex/search?q=${q}`);
+            if (!sRes.ok) continue;
+            const data = await sRes.json();
+            (Array.isArray(data.pairs) ? data.pairs : []).forEach(pushPair);
+          } catch (e) {}
+        }
+
+        const added = Array.from(addedMap.values());
+
+        if (!added.length) {
+          throw new Error('لا توجد أزواج مطابقة متاحة حالياً');
+        }
+
+        // Remove older live snapshots and prepend fresh ones (newest first)
+        added.sort((a, b) => (a.tokenAgeMinutes ?? 999999) - (b.tokenAgeMinutes ?? 999999));
+        state.transactions = [
+          ...added,
+          ...state.transactions.filter((tx) => !tx.isLive)
+        ].slice(0, 80);
+        saveState();
+        renderAll();
+
+        const freshCount = added.filter((t) => (t.tokenAgeMinutes ?? 9999) <= (state.settings.maxAgeMinutes || 60)).length;
+        let tgNote = '';
+        if (state.settings.tgEnabled && state.settings.tgToken && state.settings.tgChatId) {
+          const sentNow = await sendNewSignalsToTelegram(added);
+          tgNote = sentNow > 0 ? ` • أُرسلت ${sentNow} إشارة إلى تيليجرام.` : ' • لا توجد إشارات جديدة لإرسالها.';
+        }
+        if (statusEl) {
+          statusEl.textContent = `تم جلب ${added.length} عملة حقيقية من DexScreener (منها ${freshCount} عملة عمرها أقل من ${formatTokenAge(state.settings.maxAgeMinutes || 60)})${tgNote}`;
+        }
+        showToast(`تم جلب ${added.length} عملة حقيقية من DexScreener`);
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = 'تعذّر الاتصال المباشر بـ DexScreener من المتصفح الآن. تبقى فقط العملات الموثّقة بعناوينها الرسمية بدون أي عناوين وهمية.';
+        }
+        showToast('تعذّر جلب البث المباشر من DexScreener');
+      } finally {
+        if (btn) btn.disabled = false;
+        if (lbl) lbl.textContent = 'جلب مباشر من DexScreener';
+        if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+      }
+    }
+
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    async function sendTelegramMessage(htmlText) {
+      const token = (state.settings.tgToken || '').trim();
+      const chatId = (state.settings.tgChatId || '').trim();
+      if (!token || !chatId) {
+        throw new Error('يرجى إدخال Bot Token و Chat ID أولاً');
+      }
+      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: htmlText,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.description || ('HTTP ' + res.status));
+      }
+      return data;
+    }
+
+    function formatTelegramSignal(tx) {
+      const ca = escapeHtml(tx.tokenAddress || '');
+      const sym = escapeHtml(tx.swapPair || tx.token || '');
+      const chain = escapeHtml(tx.chain || '');
+      const age = escapeHtml(formatTokenAge(tx.tokenAgeMinutes));
+      const dex = escapeHtml(tx.counterparty || 'DEX');
+      const priceLine = tx.priceUsd ? `• <b>السعر:</b> <code>$${escapeHtml(tx.priceUsd)}</code>\n` : '';
+      const liqLine = tx.liquidityUsd
+        ? `• <b>السيولة:</b> <code>$${Math.round(tx.liquidityUsd).toLocaleString('en-US')}</code>\n`
+        : '';
+      const linkLine = tx.dexUrl
+        ? `• <a href="${escapeHtml(tx.dexUrl)}">فتح على DexScreener</a>`
+        : '';
+      return (
+        `🚨 <b>إشارة سمارت مني جديدة</b>\n\n` +
+        `• <b>العملة:</b> ${sym}\n` +
+        `• <b>الشبكة:</b> ${chain} (${dex})\n` +
+        `• <b>عمر العملة:</b> ${age}\n` +
+        priceLine +
+        liqLine +
+        `• <b>العقد (CA):</b> <code>${ca}</code>\n` +
+        linkLine
+      );
+    }
+
+    async function sendNewSignalsToTelegram(liveList) {
+      if (!Array.isArray(state.sentTelegramIds)) state.sentTelegramIds = [];
+      const seenSet = new Set(state.sentTelegramIds);
+      const candidates = liveList
+        .filter((tx) => tx.isLive && qualifiesAlert(tx) && !seenSet.has(tx.tokenAddress || tx.id))
+        .slice(0, 5);
+
+      let sentCount = 0;
+      for (const tx of candidates) {
+        try {
+          await sendTelegramMessage(formatTelegramSignal(tx));
+          const key = tx.tokenAddress || tx.id;
+          state.sentTelegramIds.push(key);
+          seenSet.add(key);
+          sentCount += 1;
+        } catch (err) {
+          showToast('تعذّر الإرسال إلى تيليجرام: ' + (err.message || 'خطأ شبكة'));
+          break;
+        }
+      }
+      if (state.sentTelegramIds.length > 200) {
+        state.sentTelegramIds = state.sentTelegramIds.slice(-200);
+      }
+      if (sentCount > 0) {
+        saveState();
+        renderSettings();
+      }
+      return sentCount;
+    }
+
+    document.getElementById('tgEnabledToggle').addEventListener('change', (e) => {
+      state.settings.tgEnabled = e.target.checked;
+      saveState();
+      renderSettings();
+      showToast(state.settings.tgEnabled ? 'تم تفعيل إرسال الإشارات إلى تيليجرام' : 'تم إيقاف إرسال تيليجرام');
+    });
+
+    document.getElementById('tgTokenInput').addEventListener('input', (e) => {
+      state.settings.tgToken = e.target.value.trim();
+      saveState();
+      renderSettings();
+    });
+
+    document.getElementById('tgChatIdInput').addEventListener('input', (e) => {
+      state.settings.tgChatId = e.target.value.trim();
+      saveState();
+      renderSettings();
+    });
+
+    document.getElementById('tgTestBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('tgTestBtn');
+      btn.disabled = true;
+      try {
+        await sendTelegramMessage('✅ <b>تم ربط متتبع السمارت مني بنجاح!</b>\nستصلك الإشارات الجديدة تلقائياً بعد كل تحديث مطابق لفلاترك.');
+        showToast('تم إرسال رسالة الاختبار إلى تيليجرام بنجاح');
+      } catch (err) {
+        showToast('فشل الإرسال: ' + (err.message || 'تحقق من التوكن وChat ID'));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('tgClearSentBtn').addEventListener('click', () => {
+      state.sentTelegramIds = [];
+      saveState();
+      renderSettings();
+      showToast('تم تصفير سجل الإشارات المُرسَلة');
+    });
+
+    document.getElementById('fetchDexBtn').addEventListener('click', fetchLiveDexScreener);
+
+    // Init
+    renderAll();
+    restartSimLoop();
+    if (state.isRunning) {
+      fetchLiveDexScreener();
+    }
+  </script>
+</body>
+</html>
+```
