@@ -941,7 +941,13 @@
                   <span class="w-2 h-2 rounded-full ${w.active ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
                   <span class="font-bold text-sm text-white truncate">${w.label}</span>
                 </div>
-                <div class="text-[11px] text-slate-400 font-mono mt-0.5 truncate" dir="ltr">${shortAddr(w.address)}</div>
+                <div class="flex items-center gap-1.5 mt-0.5">
+                  <button type="button" data-copy-wallet="${w.address}" class="copy-wallet-btn text-[11px] text-slate-300 hover:text-sky-300 font-mono truncate bg-surface-950/80 border border-slate-800 px-1.5 py-0.5 rounded" dir="ltr">${shortAddr(w.address)}</button>
+                  <button type="button" data-copy-wallet="${w.address}" class="copy-wallet-btn text-[10px] font-semibold text-sky-400 hover:text-sky-300 px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 shrink-0 flex items-center gap-1">
+                    <i data-lucide="copy" class="w-3 h-3"></i>
+                    <span>نسخ</span>
+                  </button>
+                </div>
                 <div class="text-[10px] text-slate-500 mt-0.5">${count} حركات مسجّلة</div>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -962,6 +968,12 @@
           `;
         })
         .join('');
+
+      container.querySelectorAll('[data-copy-wallet]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          copyText(btn.dataset.copyWallet, 'تم نسخ عنوان المحفظة');
+        });
+      });
 
       container.querySelectorAll('[data-toggle-wallet]').forEach((btn) => {
         btn.addEventListener('click', () => {
