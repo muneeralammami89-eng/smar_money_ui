@@ -244,6 +244,32 @@
         </div>
       </div>
 
+      <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i>
+            <span>صوت التنبيه عند التحديث</span>
+          </h2>
+          <span id="soundStatusBadge" class="text-[10px] px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">مفعّل</span>
+        </div>
+
+        <label class="flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <div class="text-xs sm:text-sm font-medium text-white">تشغيل نغمة تنبيه مع كل تحديث مباشر</div>
+            <div class="text-[11px] text-slate-400">ملاحظة: على الهاتف اضغط في أي مكان داخل الصفحة مرة واحدة لتفعيل الصوت في المتصفح</div>
+          </div>
+          <input id="soundEnabledToggle" type="checkbox" class="w-5 h-5 accent-emerald-500 rounded" />
+        </label>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="testSoundBtn" type="button"
+            class="px-4 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/30 transition flex items-center gap-1.5">
+            <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+            <span>اختبار الصوت</span>
+          </button>
+        </div>
+      </div>
+
       <div class="rounded-2xl bg-surface-900 border border-slate-800 p-4 space-y-3.5">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-bold text-white flex items-center gap-2">
@@ -492,6 +518,7 @@
         dexAlways: true,
         maxAgeEnabled: false,
         maxAgeMinutes: 60,
+        soundEnabled: true,
         tgEnabled: false,
         tgToken: '',
         tgChatId: ''
@@ -1117,6 +1144,16 @@
       const ageMins = state.settings.maxAgeMinutes || 60;
       document.getElementById('maxAgeMinutesInput').value = ageMins;
       document.getElementById('maxAgeReadout').textContent = ageMins === 60 ? '60 دقيقة (1 ساعة)' : `${ageMins} دقيقة`;
+      const soundEnabled = state.settings.soundEnabled !== false;
+      const soundToggle = document.getElementById('soundEnabledToggle');
+      const soundBadge = document.getElementById('soundStatusBadge');
+      if (soundToggle) soundToggle.checked = soundEnabled;
+      if (soundBadge) {
+        soundBadge.textContent = soundEnabled ? 'مفعّل' : 'مكتوم';
+        soundBadge.className = soundEnabled
+          ? 'text-[10px] px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+          : 'text-[10px] px-2 py-0.5 rounded-full border border-slate-700 bg-surface-800 text-slate-400';
+      }
       const tgEnabled = Boolean(state.settings.tgEnabled);
       document.getElementById('tgEnabledToggle').checked = tgEnabled;
       document.getElementById('tgTokenInput').value = state.settings.tgToken || '';
@@ -1531,6 +1568,7 @@
         if (statusEl) {
           statusEl.textContent = `تم جلب ${added.length} عملة حقيقية من DexScreener (منها ${freshCount} عملة عمرها أقل من ${formatTokenAge(state.settings.maxAgeMinutes || 60)})${tgNote}`;
         }
+        if (state.settings.soundEnabled !== false) playUpdateAlertSound(false);
         showToast(`تم جلب ${added.length} عملة حقيقية من DexScreener`);
       } catch (err) {
         if (statusEl) {
@@ -1628,6 +1666,79 @@
       }
       return sentCount;
     }
+
+    let alertAudioCtx = null;
+
+    function getAlertAudioContext() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!alertAudioCtx) {
+        alertAudioCtx = new AudioCtx();
+      }
+      return alertAudioCtx;
+    }
+
+    function unlockAlertAudio() {
+      const ctx = getAlertAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+    }
+
+    // Unlock audio on first user interaction (required by mobile browsers)
+    ['pointerdown', 'touchstart', 'click'].forEach((evt) => {
+      document.addEventListener(evt, unlockAlertAudio, { passive: true, once: true });
+    });
+
+    function playUpdateAlertSound(forcePlay = false) {
+      if (!forcePlay && state.settings.soundEnabled === false) return;
+      try {
+        const ctx = getAlertAudioContext();
+        if (!ctx) return;
+        const playChime = () => {
+          const now = ctx.currentTime;
+          const notes = [
+            { freq: 659.25, start: 0, dur: 0.14, gain: 0.16 },   // E5
+            { freq: 880.0, start: 0.13, dur: 0.22, gain: 0.18 }  // A5
+          ];
+          notes.forEach((n) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(n.freq, now + n.start);
+            g.gain.setValueAtTime(0.0001, now + n.start);
+            g.gain.exponentialRampToValueAtTime(n.gain, now + n.start + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now + n.start);
+            osc.stop(now + n.start + n.dur + 0.02);
+          });
+        };
+        if (ctx.state === 'suspended') {
+          ctx.resume().then(playChime).catch(() => {});
+        } else {
+          playChime();
+        }
+      } catch (e) {}
+    }
+
+    document.getElementById('soundEnabledToggle').addEventListener('change', (e) => {
+      state.settings.soundEnabled = e.target.checked;
+      saveState();
+      renderSettings();
+      if (state.settings.soundEnabled) {
+        playUpdateAlertSound(true);
+        showToast('تم تفعيل صوت التنبيه عند كل تحديث');
+      } else {
+        showToast('تم كتم صوت التنبيه');
+      }
+    });
+
+    document.getElementById('testSoundBtn').addEventListener('click', () => {
+      playUpdateAlertSound(true);
+      showToast('تم تشغيل نغمة اختبار التنبيه');
+    });
 
     document.getElementById('tgEnabledToggle').addEventListener('change', (e) => {
       state.settings.tgEnabled = e.target.checked;
